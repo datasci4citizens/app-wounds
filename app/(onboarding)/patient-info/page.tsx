@@ -1,10 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { ChevronLeft, Stethoscope, UserCircle } from "lucide-react";
+import { useLogout } from "@/features/auth/useLogout";
+import { LogOut, Stethoscope, UserCircle } from "lucide-react";
 
 export default function PatientInfoPage() {
   const router = useRouter();
+  const { logout } = useLogout();
 
   return (
     <div className="flex flex-col min-h-[100dvh] px-6 pt-16 pb-8 bg-background">
@@ -56,17 +58,28 @@ export default function PatientInfoPage() {
           </div>
         </div>
 
-        <div className="mt-8 flex items-center justify-center gap-2 text-xs text-muted-foreground">
-          <Stethoscope className="w-4 h-4 text-primary" />
-          <span>
-            Você é um profissional de saúde?{" "}
-            <button
-              onClick={() => router.back()}
-              className="text-primary font-bold underline"
-            >
-              Voltar e selecionar Especialista
-            </button>
-          </span>
+        <div className="mt-8 flex flex-col items-center gap-4">
+          <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
+            <Stethoscope className="w-4 h-4 text-primary" />
+            <span>
+              Você é um profissional de saúde?{" "}
+              <button
+                onClick={() => router.back()}
+                className="text-primary font-bold underline"
+              >
+                Voltar e selecionar Especialista
+              </button>
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={logout}
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground rounded-xl hover:bg-muted active:scale-95 transition-all"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Sair e trocar de conta</span>
+          </button>
         </div>
       </div>
     </div>
