@@ -4,6 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import { SocialLogin } from '@capgo/capacitor-social-login';
 import { useUserStore, UserRole, isSpecialist } from '@/store/userStore';
 import { useAuthStore } from '@/store/authStore';
+import { handleApiResponse, getFriendlyErrorMessage } from '@/lib/errors';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID!;
@@ -24,9 +25,20 @@ const mapRoleDisplayToCode = (roleDisplay: string | null): UserRole => {
   return null;
 };
 
+const isUserCancelledError = (error: unknown): boolean => {
+  const msg = (error instanceof Error ? error.message : String(error ?? '')).toLowerCase();
+  return (
+    msg.includes('cancel') ||
+    msg.includes('popup_closed') ||
+    msg.includes('user_cancelled') ||
+    msg.includes('12501') // Google Sign-In Android cancellation code
+  );
+};
+
 export const useGoogleLogin = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [isInitialized, setIsInitialized] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const router = useRouter();
   const setUser = useUserStore((state) => state.setUser);
   const setTokens = useAuthStore((state) => state.setTokens);
@@ -39,7 +51,10 @@ export const useGoogleLogin = () => {
       },
     })
       .then(() => setIsInitialized(true))
-      .catch((error) => console.error('Failed to initialize SocialLogin:', error));
+      .catch((initError) => {
+        console.error('Failed to initialize SocialLogin:', initError);
+        setError('Não foi possível inicializar o login com Google. Recarregue a página ou tente novamente.');
+      });
   }, []);
 
   const exchangeAuthCode = useCallback(async (authCode: string): Promise<BackendLoginResponse> => {
@@ -65,18 +80,14 @@ export const useGoogleLogin = () => {
       body: JSON.stringify(payload),
     });
 
-    if (!response.ok) {
-      const errorText = await response.text().catch(() => '');
-      const errorData = errorText ? JSON.parse(errorText).detail : null;
-      throw new Error(errorData || `Erro ao autenticar com Google (${response.status})`);
-    }
+    await handleApiResponse(response, `Erro ao autenticar com Google (${response.status}). Tente novamente.`);
 
     return response.json();
   }, []);
 
   const handleLoginSuccess = useCallback((data: BackendLoginResponse) => {
     setTokens({ access: data.access, refresh: data.refresh });
-    
+
     const role = mapRoleDisplayToCode(data.role);
     setUser({
       email: data.email,
@@ -95,6 +106,7 @@ export const useGoogleLogin = () => {
   }, [router, setTokens, setUser]);
 
   const signInWithGoogle = useCallback(async () => {
+    setError(null);
     setIsLoading(true);
     try {
       const { result } = await SocialLogin.login({
@@ -103,17 +115,25 @@ export const useGoogleLogin = () => {
       });
 
       if (result.responseType !== 'offline' || !result.serverAuthCode) {
-        throw new Error('No auth code received from Google');
+        throw new Error('Não foi possível obter a autorização do Google. Tente novamente.');
       }
 
       const data = await exchangeAuthCode(result.serverAuthCode);
       handleLoginSuccess(data);
-    } catch (error) {
-      console.error('Google login error:', error);
+    } catch (err) {
+      console.error('Google login error:', err);
+      if (!isUserCancelledError(err)) {
+        setError(
+          getFriendlyErrorMessage(
+            err,
+            'Não foi possível entrar com sua conta Google. Tente novamente.'
+          )
+        );
+      }
     } finally {
       setIsLoading(false);
     }
   }, [exchangeAuthCode, handleLoginSuccess]);
 
-  return { signInWithGoogle, isLoading, isInitialized };
+  return { signInWithGoogle, isLoading, isInitialized, error, clearError: () => setError(null) };
 };
