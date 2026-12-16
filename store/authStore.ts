@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
+import { Capacitor } from '@capacitor/core';
 import { createAppStorage } from '@/lib/storage';
 
 const IS_NGROK = process.env.NEXT_PUBLIC_API_URL?.includes('ngrok') ?? false;
@@ -49,15 +50,23 @@ export const getAuthHeaders = (): HeadersInit => {
   };
 };
 
+type RefreshResult =
+  | { status: 'ok'; accessToken: string }
+  | { status: 'invalid' }
+  | { status: 'network_error'; error: unknown };
+
+let inFlightRefresh: Promise<RefreshResult> | null = null;
+
 /**
- * Helper function to refresh the access token using the refresh token
+ * Helper function to refresh the access token using the refresh token.
+ * Coalesces concurrent refresh calls and distinguishes network failures from invalid tokens.
  */
-export const refreshAccessToken = async (): Promise<string | null> => {
+const performRefreshAccessToken = async (): Promise<RefreshResult> => {
   const { tokens, setTokens, clearTokens } = useAuthStore.getState();
-  
+
   if (!tokens?.refresh) {
     clearTokens();
-    return null;
+    return { status: 'invalid' };
   }
 
   try {
@@ -71,8 +80,14 @@ export const refreshAccessToken = async (): Promise<string | null> => {
     });
 
     if (!response.ok) {
-      clearTokens();
-      return null;
+      if (response.status === 401 || response.status === 400) {
+        clearTokens();
+        return { status: 'invalid' };
+      }
+      return {
+        status: 'network_error',
+        error: new Error('O servidor encontrou um erro interno. Tente novamente em instantes.'),
+      };
     }
 
     const data = await response.json();
@@ -80,13 +95,23 @@ export const refreshAccessToken = async (): Promise<string | null> => {
       access: data.access,
       refresh: tokens.refresh,
     });
-    
-    return data.access;
+
+    return { status: 'ok', accessToken: data.access };
   } catch (error) {
+    // Do not clear tokens on transient network/offline errors so the user can retry without being logged out
     console.error('Error refreshing token:', error);
-    clearTokens();
-    return null;
+    return { status: 'network_error', error };
   }
+};
+
+export const refreshAccessToken = async (): Promise<string | null> => {
+  if (!inFlightRefresh) {
+    inFlightRefresh = performRefreshAccessToken().finally(() => {
+      inFlightRefresh = null;
+    });
+  }
+  const result = await inFlightRefresh;
+  return result.status === 'ok' ? result.accessToken : null;
 };
 
 /**
@@ -115,9 +140,21 @@ export const authenticatedFetch = async (
 
   // If unauthorized, try to refresh token and retry once
   if (response.status === 401) {
-    const newAccessToken = await refreshAccessToken();
-    
-    if (newAccessToken) {
+    if (!inFlightRefresh) {
+      inFlightRefresh = performRefreshAccessToken().finally(() => {
+        inFlightRefresh = null;
+      });
+    }
+    const refreshResult = await inFlightRefresh;
+
+    if (refreshResult.status === 'network_error') {
+      // Preserve tokens and propagate the network error so the UI shows a retryable message
+      throw refreshResult.error instanceof Error
+        ? refreshResult.error
+        : new TypeError('Failed to fetch');
+    }
+
+    if (refreshResult.status === 'ok') {
       // Get fresh auth headers with new token
       const freshAuthHeaders = getAuthHeaders();
       const freshHeaders = {
@@ -132,11 +169,11 @@ export const authenticatedFetch = async (
       });
     }
 
-    // If still 401 after refresh attempt (or refresh failed), redirect to login
+    // If still 401 after refresh attempt (or refresh token is invalid), clear tokens and redirect to login
     if (response.status === 401 && typeof window !== 'undefined') {
       console.warn('Unauthorized access detected, redirecting to login...');
       useAuthStore.getState().clearTokens();
-      window.location.href = '/login';
+      window.location.href = Capacitor.isNativePlatform() ? '/login.html' : '/login';
     }
   }
 

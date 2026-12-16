@@ -7,18 +7,18 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL;
 export type { Wound, Observation };
 
 export const fetchWounds = async (patientId?: number): Promise<Wound[]> => {
-  const url = patientId 
-    ? `${API_URL}/wounds/?patient_id=${patientId}` 
+  const url = patientId
+    ? `${API_URL}/wounds/?patient_id=${patientId}`
     : `${API_URL}/wounds/`;
-    
+
   const response = await authenticatedFetch(url);
-  if (!response.ok) throw new Error("Failed to fetch wounds");
+  await handleApiResponse(response, "Não foi possível carregar as feridas.");
   return response.json();
 };
 
 export const fetchObservations = async (woundId: number): Promise<Observation[]> => {
   const response = await authenticatedFetch(`${API_URL}/wounds/${woundId}/observations/`);
-  if (!response.ok) throw new Error("Failed to fetch observations");
+  await handleApiResponse(response, "Não foi possível carregar as observações.");
   return response.json();
 };
 
@@ -27,7 +27,7 @@ export const createWound = async (data: Partial<Wound>): Promise<Wound> => {
     method: "POST",
     body: JSON.stringify(data),
   });
-  if (!response.ok) throw new Error("Failed to create wound");
+  await handleApiResponse(response, "Não foi possível cadastrar a ferida. Verifique os dados e tente novamente.");
   return response.json();
 };
 
@@ -39,6 +39,6 @@ export const createObservation = async (woundId: number, data: FormData): Promis
     // authenticatedFetch needs to NOT set Content-Type to application/json in this case.
   });
 
-  await handleApiResponse(response, "Failed to create observation");
+  await handleApiResponse(response, "Não foi possível salvar a observação. Verifique os dados e tente novamente.");
   return response.json();
 };

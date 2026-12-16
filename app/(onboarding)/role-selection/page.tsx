@@ -2,12 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { useUserStore, UserRole } from "@/store/userStore";
-import { UserCircle, Stethoscope } from "lucide-react";
+import { useLogout } from "@/features/auth/useLogout";
+import { UserCircle, Stethoscope, LogOut } from "lucide-react";
 
 export default function RoleSelectionPage() {
   const router = useRouter();
   const setRole = useUserStore((state) => state.setRole);
   const user = useUserStore((state) => state.user);
+  const { logout } = useLogout();
 
   const handleSelectRole = (role: UserRole) => {
     setRole(role);
@@ -66,6 +68,16 @@ export default function RoleSelectionPage() {
                 Acesso via convite do especialista
               </p>
             </div>
+          </button>
+        </div>
+        <div className="mt-10 flex justify-center">
+          <button
+            type="button"
+            onClick={logout}
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground rounded-xl hover:bg-muted active:scale-95 transition-all"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Sair e trocar de conta</span>
           </button>
         </div>
       </div>

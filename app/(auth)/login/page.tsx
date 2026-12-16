@@ -1,9 +1,10 @@
 'use client';
 
+import { AlertCircle } from 'lucide-react';
 import { useGoogleLogin } from '@/features/auth/useGoogleLogin';
 
 export default function LoginPage() {
-  const { signInWithGoogle, isLoading } = useGoogleLogin();
+  const { signInWithGoogle, isLoading, error } = useGoogleLogin();
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center p-6 bg-slate-50">
@@ -24,6 +25,16 @@ export default function LoginPage() {
         <p className="text-slate-500 text-center mb-8 text-sm">
           Acompanhamento clínico de feridas complexas.
         </p>
+
+        {error && (
+          <div
+            role="alert"
+            className="w-full mb-4 p-4 bg-destructive/10 border border-destructive/20 rounded-xl text-destructive text-sm flex items-start gap-2.5"
+          >
+            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+            <span>{error}</span>
+          </div>
+        )}
 
         <button
           onClick={signInWithGoogle}

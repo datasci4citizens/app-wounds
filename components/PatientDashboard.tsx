@@ -6,6 +6,7 @@ import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { PatientProfileReview } from "./PatientProfileReview";
 import { fetchWounds, fetchObservations } from "@/lib/api";
+import { getFriendlyErrorMessage } from "@/lib/errors";
 import type { Wound, UserProfile, Observation, AssignedSpecialist } from "@/lib/types";
 import { formatDate, formatSmoking, formatAlcohol } from "@/lib/format";
 
@@ -22,6 +23,8 @@ export function PatientDashboard({ profile: initialProfile }: PatientDashboardPr
   const [profile, setProfile] = useState(initialProfile);
   const [wounds, setWounds] = useState<Wound[]>([]);
   const [isLoadingWounds, setIsLoadingWounds] = useState(true);
+  const [woundsError, setWoundsError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [observationsCache, setObservationsCache] = useState<Record<number, Observation[]>>({});
 
   // Collapsible UI state
@@ -33,6 +36,8 @@ export function PatientDashboard({ profile: initialProfile }: PatientDashboardPr
     let cancelled = false;
 
     const load = async () => {
+      setIsLoadingWounds(true);
+      setWoundsError(null);
       try {
         const data = await fetchWounds();
         if (cancelled) return;
@@ -55,6 +60,7 @@ export function PatientDashboard({ profile: initialProfile }: PatientDashboardPr
       } catch (err) {
         if (!cancelled) {
           console.error("Error fetching wounds:", err);
+          setWoundsError(getFriendlyErrorMessage(err, "Não foi possível carregar suas feridas."));
         }
       } finally {
         if (!cancelled) {
@@ -65,7 +71,7 @@ export function PatientDashboard({ profile: initialProfile }: PatientDashboardPr
     load();
 
     return () => { cancelled = true; };
-  }, []);
+  }, [reloadKey]);
 
   const activeWounds = useMemo(() => wounds.filter(w => !w.is_healed), [wounds]);
   const healedWounds = useMemo(() => wounds.filter(w => w.is_healed), [wounds]);
@@ -145,6 +151,18 @@ export function PatientDashboard({ profile: initialProfile }: PatientDashboardPr
           </div>
         ) : (
           <>
+
+        {woundsError && (
+          <div role="alert" className="p-4 bg-destructive/10 border border-destructive/20 rounded-2xl text-destructive text-sm flex flex-col gap-3">
+            <span>{woundsError}</span>
+            <button
+              onClick={() => setReloadKey(k => k + 1)}
+              className="self-start px-4 py-2 bg-destructive text-destructive-foreground text-xs font-bold rounded-xl active:scale-95 transition-transform"
+            >
+              Tentar novamente
+            </button>
+          </div>
+        )}
 
         {/* ─── Welcome ─── */}
         <section>

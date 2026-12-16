@@ -96,8 +96,10 @@ export function ObservationForm({
   });
 
   const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [cameraError, setCameraError] = useState<string | null>(null);
 
   const takePhoto = async () => {
+    setCameraError(null);
     try {
       const image = await CapacitorCamera.getPhoto({
         quality: 90,
@@ -119,11 +121,16 @@ export function ObservationForm({
       }
     } catch (err) {
       console.error("Camera error:", err);
+      const msg = (err instanceof Error ? err.message : String(err ?? "")).toLowerCase();
+      if (!msg.includes("cancel")) {
+        setCameraError("Não foi possível capturar ou carregar a imagem. Verifique as permissões da câmera/galeria.");
+      }
     }
   };
 
   const removePhoto = () => {
     setImagePreview(null);
+    setCameraError(null);
     setFormData(prev => ({ ...prev, image_blob: null }));
   };
 
@@ -294,6 +301,11 @@ export function ObservationForm({
             </button>
         )}
         <ErrorMsg fieldErrors={fieldErrors} field="image" />
+        {cameraError && (
+          <p role="alert" className="text-destructive text-xs mt-1 font-medium ml-1">
+            {cameraError}
+          </p>
+        )}
     </div>
   );
 

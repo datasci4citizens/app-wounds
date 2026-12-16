@@ -3,6 +3,7 @@
 import { useEffect, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { fetchObservations } from "@/lib/api";
+import { getFriendlyErrorMessage } from "@/lib/errors";
 import type { Observation } from "@/lib/types";
 import { woundSeenKey } from "@/lib/storage-keys";
 import { useUserStore } from "@/store/userStore";
@@ -19,12 +20,15 @@ function WoundDetailContent() {
   const [observations, setObservations] = useState<Observation[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
 
     const loadObservations = async () => {
+      setIsLoading(true);
+      setError(null);
       // Guard: missing or invalid ID
       if (!woundId || isNaN(parseInt(woundId))) {
         setError("ID da ferida inválido ou ausente.");
@@ -49,7 +53,7 @@ function WoundDetailContent() {
       } catch (err) {
         if (!cancelled) {
           console.error("Error loading observations:", err);
-          setError(err instanceof Error ? err.message : "Erro ao carregar observações.");
+          setError(getFriendlyErrorMessage(err, "Erro ao carregar observações."));
         }
       } finally {
         if (!cancelled) {
@@ -60,7 +64,7 @@ function WoundDetailContent() {
     loadObservations();
 
     return () => { cancelled = true; };
-  }, [woundId]);
+  }, [woundId, specialistId, reloadKey]);
 
   if (isLoading) {
     return (
@@ -88,12 +92,20 @@ function WoundDetailContent() {
           </div>
           <p className="font-bold text-foreground">Erro ao carregar</p>
           <p className="text-sm text-muted-foreground">{error}</p>
-          <button
-            onClick={() => router.back()}
-            className="px-5 py-2 bg-primary text-primary-foreground text-sm font-bold rounded-xl active:scale-95 transition-transform"
-          >
-            Voltar
-          </button>
+          <div className="flex gap-3">
+            <button
+              onClick={() => setReloadKey(k => k + 1)}
+              className="px-5 py-2 bg-primary text-primary-foreground text-sm font-bold rounded-xl active:scale-95 transition-transform"
+            >
+              Tentar novamente
+            </button>
+            <button
+              onClick={() => router.back()}
+              className="px-5 py-2 bg-muted text-foreground text-sm font-bold rounded-xl active:scale-95 transition-transform"
+            >
+              Voltar
+            </button>
+          </div>
         </main>
       </div>
     );

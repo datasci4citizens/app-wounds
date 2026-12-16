@@ -12,6 +12,7 @@ import { App } from '@capacitor/app';
 const ROOT_PATHS = [
     '/',
     '/login',
+    '/login.html',
     '/role-selection',
 ];
 
