@@ -3,7 +3,7 @@
 import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { authenticatedFetch } from "@/store/authStore";
-import { handleApiResponse, ApiValidationError } from "@/lib/errors";
+import { handleApiResponse, ApiValidationError, getFriendlyErrorMessage } from "@/lib/errors";
 import { ChevronLeft, Loader2, Save } from "lucide-react";
 import { PatientForm, PatientFormData } from "@/components/PatientForm";
 import { toast } from "@/components/Toast";
@@ -17,48 +17,52 @@ function UpdatePatientContent() {
   const id = searchParams.get("id");
   
   const [initialData, setInitialData] = useState<PatientFormData | null>(null);
-  const [initialComorbidities, setInitialComorbidities] = useState<any[]>([]);
+  const [initialComorbidities, setInitialComorbidities] = useState<Comorbidity[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
 
   useEffect(() => {
+    if (!id) {
+      setError("ID do paciente inválido ou ausente.");
+      setIsLoading(false);
+      return;
+    }
+
     const fetchPatientData = async () => {
+      setIsLoading(true);
+      setError(null);
       try {
         const response = await authenticatedFetch(`${API_URL}/specialist/patient/update/${id}/`);
-        if (response.ok) {
-          const data = await response.json();
-          setInitialData({
-            fullName: data.name || "",
-            birthDate: data.birth_date || "",
-            state: data.state || "",
-            city: data.city || "",
-            contactPhone: data.contact_phone || "",
-            contactEmail: data.contact_email || "",
-            gender: data.gender || "",
-            height: data.height?.toString() || "",
-            weight: data.weight?.toString() || "",
-            comorbidities: data.comorbidities?.map((c: Comorbidity) => c.concept_id) || [],
-            smokingStatus: data.smoking_status || "",
-            alcoholConsumption: Array.isArray(data.alcohol_consumption) ? data.alcohol_consumption : [data.alcohol_consumption].filter(Boolean),
-          });
-          setInitialComorbidities(data.comorbidities || []);
-        } else {
-          setError("Erro ao carregar dados do paciente.");
-        }
+        await handleApiResponse(response, "Erro ao carregar dados do paciente.");
+        const data = await response.json();
+        setInitialData({
+          fullName: data.name || "",
+          birthDate: data.birth_date || "",
+          state: data.state || "",
+          city: data.city || "",
+          contactPhone: data.contact_phone || "",
+          contactEmail: data.contact_email || "",
+          gender: data.gender || "",
+          height: data.height?.toString() || "",
+          weight: data.weight?.toString() || "",
+          comorbidities: data.comorbidities?.map((c: Comorbidity) => c.concept_id) || [],
+          smokingStatus: data.smoking_status || "",
+          alcoholConsumption: Array.isArray(data.alcohol_consumption) ? data.alcohol_consumption : [data.alcohol_consumption].filter(Boolean),
+        });
+        setInitialComorbidities(data.comorbidities || []);
       } catch (err) {
         console.error("Error fetching patient data:", err);
-        setError("Erro de conexão ao carregar dados.");
+        setError(getFriendlyErrorMessage(err, "Erro ao carregar dados do paciente."));
       } finally {
         setIsLoading(false);
       }
     };
 
-    if (id) {
-      fetchPatientData();
-    }
-  }, [id]);
+    fetchPatientData();
+  }, [id, reloadKey]);
 
   const handleSubmit = async (formData: PatientFormData) => {
     setError(null);
@@ -96,7 +100,7 @@ function UpdatePatientContent() {
         setFieldErrors(err.fieldErrors);
         setError(err.message);
       } else {
-        setError(err instanceof Error ? err.message : 'Erro desconhecido');
+        setError(getFriendlyErrorMessage(err, 'Erro ao atualizar paciente. Tente novamente.'));
       }
     } finally {
       setIsSubmitting(false);
@@ -133,8 +137,16 @@ function UpdatePatientContent() {
         </div>
 
         {error && (
-          <div className="mb-4 p-4 bg-destructive/10 border border-destructive/20 rounded-xl text-destructive text-sm">
-            {error}
+          <div role="alert" className="mb-4 p-4 bg-destructive/10 border border-destructive/20 rounded-xl text-destructive text-sm flex flex-col gap-3">
+            <span>{error}</span>
+            {!initialData && id && (
+              <button
+                onClick={() => setReloadKey(k => k + 1)}
+                className="self-start px-4 py-2 bg-destructive text-destructive-foreground text-xs font-bold rounded-xl active:scale-95 transition-transform"
+              >
+                Tentar novamente
+              </button>
+            )}
           </div>
         )}
 

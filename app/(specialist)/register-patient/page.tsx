@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { authenticatedFetch } from "@/store/authStore";
-import { handleApiResponse, ApiValidationError } from "@/lib/errors";
+import { handleApiResponse, ApiValidationError, getFriendlyErrorMessage } from "@/lib/errors";
 import { ChevronLeft, CheckCircle2 } from "lucide-react";
 import { PatientForm, PatientFormData } from "@/components/PatientForm";
 import { toast } from "@/components/Toast";
@@ -52,7 +52,7 @@ export default function RegisterPatientPage() {
         setFieldErrors(err.fieldErrors);
         setError(err.message);
       } else {
-        setError(err instanceof Error ? err.message : 'Erro desconhecido');
+        setError(getFriendlyErrorMessage(err, 'Erro ao cadastrar paciente. Tente novamente.'));
       }
     } finally {
       setIsSubmitting(false);

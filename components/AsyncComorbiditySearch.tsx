@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { getAuthHeaders } from "@/store/authStore";
+import { authenticatedFetch } from "@/store/authStore";
+import { handleApiResponse, getFriendlyErrorMessage } from "@/lib/errors";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
@@ -22,6 +23,7 @@ export function AsyncComorbiditySearch({ selectedUris, onChange, initialItems = 
   const [results, setResults] = useState<Comorbidity[]>([]);
   const [selectedItems, setSelectedItems] = useState<Comorbidity[]>(initialItems);
   const [isLoading, setIsLoading] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
 
@@ -44,22 +46,25 @@ export function AsyncComorbiditySearch({ selectedUris, onChange, initialItems = 
   useEffect(() => {
     if (!query) {
       setResults([]);
+      setSearchError(null);
       return;
     }
 
     const timer = setTimeout(async () => {
       setIsLoading(true);
+      setSearchError(null);
       try {
-        const res = await fetch(`${API_URL}/comorbidities/search/?search=${encodeURIComponent(query)}&limit=10`, {
-          headers: getAuthHeaders(),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setResults(data.results || []);
-          setIsOpen(true);
-        }
+        const res = await authenticatedFetch(
+          `${API_URL}/comorbidities/search/?search=${encodeURIComponent(query)}&limit=10`
+        );
+        await handleApiResponse(res, "Não foi possível buscar comorbidades.");
+        const data = await res.json();
+        setResults(data.results || []);
+        setIsOpen(true);
       } catch (err) {
         console.error("Search failed", err);
+        setResults([]);
+        setSearchError(getFriendlyErrorMessage(err, "Erro ao buscar comorbidades. Tente novamente."));
       } finally {
         setIsLoading(false);
       }
@@ -113,7 +118,8 @@ export function AsyncComorbiditySearch({ selectedUris, onChange, initialItems = 
         placeholder="Buscar comorbidade por código ou nome..."
         className="flex h-14 w-full rounded-2xl border border-transparent bg-white dark:bg-card px-5 py-2 text-base font-medium transition-colors focus-visible:border-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary shadow-sm disabled:opacity-50"
       />
-      {isLoading && <div className="absolute top-14 left-0 w-full p-2 text-sm text-muted-foreground">Buscando...</div>}
+      {isLoading && <div className="text-xs text-muted-foreground ml-1">Buscando...</div>}
+      {searchError && <p role="alert" className="text-xs text-destructive ml-1 font-medium">{searchError}</p>}
       
       {isOpen && results.length > 0 && (
         <ul className="absolute z-10 w-full mt-1 max-h-60 overflow-auto bg-white dark:bg-card border border-border rounded-xl shadow-lg">

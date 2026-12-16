@@ -4,7 +4,8 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useUserStore } from "@/store/userStore";
 import { useAuthStore, getAuthHeaders, authenticatedFetch } from "@/store/authStore";
-import { handleApiResponse, ApiValidationError } from "@/lib/errors";
+import { handleApiResponse, ApiValidationError, getFriendlyErrorMessage } from "@/lib/errors";
+import { fetchIBGEStates, fetchIBGECities } from "@/lib/ibge";
 import { ChevronLeft, CheckCircle2, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -56,6 +57,7 @@ export default function RegisterSpecialistPage() {
   const [states, setStates] = useState<IBGEState[]>([]);
   const [cities, setCities] = useState<IBGECity[]>([]);
   const [isLoadingCities, setIsLoadingCities] = useState(false);
+  const [citiesError, setCitiesError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
@@ -73,27 +75,29 @@ export default function RegisterSpecialistPage() {
 
   // Buscar estados ao carregar a página
   useEffect(() => {
-    fetch("https://servicodados.ibge.gov.br/api/v1/localidades/estados?orderBy=nome")
-      .then((res) => res.json())
-      .then((data) => setStates(data))
-      .catch((err) => console.error("Erro ao buscar estados:", err));
+    fetchIBGEStates().then(setStates);
   }, []);
 
   // Buscar cidades quando o estado muda
   useEffect(() => {
     if (formData.state) {
       setIsLoadingCities(true);
-      fetch(`https://servicodados.ibge.gov.br/api/v1/localidades/estados/${formData.state}/municipios?orderBy=nome`)
-        .then((res) => res.json())
+      setCitiesError(false);
+      fetchIBGECities(formData.state)
         .then((data) => {
           setCities(data);
           // Se o estado mudou, reseta a cidade
           setFormData(prev => ({ ...prev, city: "" }));
         })
-        .catch((err) => console.error("Erro ao buscar cidades:", err))
+        .catch((err) => {
+          console.error("Erro ao buscar cidades:", err);
+          setCities([]);
+          setCitiesError(true);
+        })
         .finally(() => setIsLoadingCities(false));
     } else {
       setCities([]);
+      setCitiesError(false);
     }
   }, [formData.state]);
 
@@ -146,8 +150,7 @@ export default function RegisterSpecialistPage() {
         setFieldErrors(err.fieldErrors);
         setError(err.message);
       } else {
-        const errorMessage = err instanceof Error ? err.message : 'Erro desconhecido';
-        setError(errorMessage);
+        setError(getFriendlyErrorMessage(err, 'Erro ao completar cadastro. Tente novamente.'));
       }
       console.error('Erro ao registrar especialista:', err);
     } finally {
@@ -256,35 +259,51 @@ export default function RegisterSpecialistPage() {
                 <Label htmlFor="city" className="text-xs text-muted-foreground uppercase tracking-wider font-semibold ml-1">
                   Cidade
                 </Label>
-                <div className="relative">
-                  <select
-                    id="city"
-                    name="city"
-                    value={formData.city}
-                    onChange={handleChange}
-                    required
-                    disabled={!formData.state || isLoadingCities || isSubmitting}
-                    className={`flex h-14 w-full appearance-none rounded-2xl border bg-white dark:bg-card px-5 py-2 text-base font-medium transition-colors focus-visible:border-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary shadow-sm disabled:opacity-50 ${getErrorClass('city')}`}
-                  >
-                    <option value="" disabled>
-                      {isLoadingCities ? "Carregando..." : "Selecione"}
-                    </option>
-                    {cities.map((city) => (
-                      <option key={city.id} value={city.nome}>
-                        {city.nome}
+                {citiesError ? (
+                  <>
+                    <Input
+                      id="city"
+                      name="city"
+                      value={formData.city}
+                      onChange={handleChange}
+                      placeholder="Digite sua cidade"
+                      required
+                      disabled={isSubmitting}
+                      className={`bg-white dark:bg-card shadow-sm h-14 rounded-2xl px-5 ${getErrorClass('city')}`}
+                    />
+                    <p className="text-[10px] text-amber-600 ml-1">Lista do IBGE indisponível. Digite o nome da cidade.</p>
+                  </>
+                ) : (
+                  <div className="relative">
+                    <select
+                      id="city"
+                      name="city"
+                      value={formData.city}
+                      onChange={handleChange}
+                      required
+                      disabled={!formData.state || isLoadingCities || isSubmitting}
+                      className={`flex h-14 w-full appearance-none rounded-2xl border bg-white dark:bg-card px-5 py-2 text-base font-medium transition-colors focus-visible:border-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary shadow-sm disabled:opacity-50 ${getErrorClass('city')}`}
+                    >
+                      <option value="" disabled>
+                        {isLoadingCities ? "Carregando..." : "Selecione"}
                       </option>
-                    ))}
-                  </select>
-                  <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-muted-foreground">
-                    {isLoadingCities ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
-                      </svg>
-                    )}
+                      {cities.map((city) => (
+                        <option key={city.id} value={city.nome}>
+                          {city.nome}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-muted-foreground">
+                      {isLoadingCities ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                        </svg>
+                      )}
+                    </div>
                   </div>
-                </div>
+                )}
                 <ErrorMsg field="city" />
               </div>
             </div>

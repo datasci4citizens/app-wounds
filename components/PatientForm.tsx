@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AsyncComorbiditySearch } from "@/components/AsyncComorbiditySearch";
+import { fetchIBGEStates, fetchIBGECities } from "@/lib/ibge";
 import type { Comorbidity } from "@/lib/types";
 import { formatPhone } from "@/lib/format";
 
@@ -59,19 +60,17 @@ export function PatientForm({
   const [states, setStates] = useState<IBGEState[]>([]);
   const [cities, setCities] = useState<IBGECity[]>([]);
   const [isLoadingCities, setIsLoadingCities] = useState(false);
+  const [citiesError, setCitiesError] = useState(false);
 
   useEffect(() => {
-    fetch("https://servicodados.ibge.gov.br/api/v1/localidades/estados?orderBy=nome")
-      .then((res) => res.json())
-      .then((data) => setStates(data))
-      .catch((err) => console.error("Erro ao buscar estados:", err));
+    fetchIBGEStates().then(setStates);
   }, []);
 
   useEffect(() => {
     if (formData.state) {
       setIsLoadingCities(true);
-      fetch(`https://servicodados.ibge.gov.br/api/v1/localidades/estados/${formData.state}/municipios?orderBy=nome`)
-        .then((res) => res.json())
+      setCitiesError(false);
+      fetchIBGECities(formData.state)
         .then((data) => {
           setCities(data);
           // If the selected city is not in the new list (e.g. state changed), clear it
@@ -79,10 +78,15 @@ export function PatientForm({
             setFormData(prev => ({ ...prev, city: "" }));
           }
         })
-        .catch((err) => console.error("Erro ao buscar cidades:", err))
+        .catch((err) => {
+          console.error("Erro ao buscar cidades:", err);
+          setCities([]);
+          setCitiesError(true);
+        })
         .finally(() => setIsLoadingCities(false));
     } else {
       setCities([]);
+      setCitiesError(false);
     }
   }, [formData.state]);
 
@@ -190,10 +194,24 @@ export function PatientForm({
           </div>
           <div className="space-y-2">
             <Label className="text-xs text-muted-foreground uppercase tracking-wider font-semibold ml-1">Cidade</Label>
-            <select name="city" value={formData.city} onChange={handleChange} disabled={!formData.state || isLoadingCities || isSubmitting} className={`flex h-14 w-full appearance-none rounded-2xl border bg-white dark:bg-card px-5 py-2 text-base font-medium shadow-sm disabled:opacity-50 ${getErrorClass('city')}`}>
-              <option value="" disabled>{isLoadingCities ? "..." : "Selecione"}</option>
-              {cities.map(c => <option key={c.id} value={c.nome}>{c.nome}</option>)}
-            </select>
+            {citiesError ? (
+              <>
+                <Input
+                  name="city"
+                  value={formData.city}
+                  onChange={handleChange}
+                  placeholder="Digite a cidade"
+                  disabled={isSubmitting}
+                  className={`bg-white dark:bg-card shadow-sm h-14 rounded-2xl px-5 ${getErrorClass('city')}`}
+                />
+                <p className="text-[10px] text-amber-600 ml-1">Lista do IBGE indisponível. Digite o nome da cidade.</p>
+              </>
+            ) : (
+              <select name="city" value={formData.city} onChange={handleChange} disabled={!formData.state || isLoadingCities || isSubmitting} className={`flex h-14 w-full appearance-none rounded-2xl border bg-white dark:bg-card px-5 py-2 text-base font-medium shadow-sm disabled:opacity-50 ${getErrorClass('city')}`}>
+                <option value="" disabled>{isLoadingCities ? "..." : "Selecione"}</option>
+                {cities.map(c => <option key={c.id} value={c.nome}>{c.nome}</option>)}
+              </select>
+            )}
             <ErrorMsg field="city" />
           </div>
         </div>

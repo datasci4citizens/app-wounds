@@ -3,6 +3,8 @@
 import { useEffect, useState, Suspense } from "react";
 import { useRouter } from "next/navigation";
 import { fetchWounds, fetchObservations, createWound } from "@/lib/api";
+import { getFriendlyErrorMessage } from "@/lib/errors";
+import { toast } from "@/components/Toast";
 import type { Wound, Observation } from "@/lib/types";
 import { lastCheckKey, patientSeenKey, woundSeenKey } from "@/lib/storage-keys";
 import { useNavigationContext } from "@/store/navigationStore";
@@ -21,6 +23,8 @@ function PatientWoundsContent() {
   const [woundHasFever, setWoundHasFever] = useState<Record<number, boolean>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [isAdding, setIsAdding] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   
@@ -82,17 +86,18 @@ function PatientWoundsContent() {
         }
       } catch (err) {
         console.error("Error loading wounds:", err);
-        setError(err instanceof Error ? err.message : "Erro ao carregar feridas.");
+        setError(getFriendlyErrorMessage(err, "Erro ao carregar feridas."));
       } finally {
         setIsLoading(false);
       }
     };
     load();
-  }, [patientId, specialistId, sinceParam]);
+  }, [patientId, specialistId, sinceParam, reloadKey]);
 
   const handleCreateWound = async (e: React.FormEvent) => {
     e.preventDefault();
     if (patientId === null) return;
+    setCreateError(null);
     setIsSubmitting(true);
     try {
       await createWound({
@@ -102,9 +107,11 @@ function PatientWoundsContent() {
       });
       setIsAdding(false);
       setNewWound({ etiology: "", location: "" });
-      loadWounds(patientId);
+      toast("Ferida cadastrada com sucesso!");
+      await loadWounds(patientId);
     } catch (err) {
       console.error("Error creating wound:", err);
+      setCreateError(getFriendlyErrorMessage(err, "Não foi possível cadastrar a ferida. Tente novamente."));
     } finally {
       setIsSubmitting(false);
     }
@@ -133,9 +140,14 @@ function PatientWoundsContent() {
           </div>
           <p className="font-bold text-foreground">Erro ao carregar</p>
           <p className="text-sm text-muted-foreground">{error}</p>
-          <button onClick={() => router.back()} className="px-5 py-2 bg-primary text-primary-foreground text-sm font-bold rounded-xl active:scale-95 transition-transform">
-            Voltar
-          </button>
+          <div className="flex gap-3">
+            <button onClick={() => setReloadKey(k => k + 1)} className="px-5 py-2 bg-primary text-primary-foreground text-sm font-bold rounded-xl active:scale-95 transition-transform">
+              Tentar novamente
+            </button>
+            <button onClick={() => router.back()} className="px-5 py-2 bg-muted text-foreground text-sm font-bold rounded-xl active:scale-95 transition-transform">
+              Voltar
+            </button>
+          </div>
         </main>
       </div>
     );
@@ -162,8 +174,13 @@ function PatientWoundsContent() {
           <section className="bg-card rounded-2xl p-6 border border-border shadow-sm animate-in fade-in slide-in-from-top-4 duration-300">
             <div className="flex justify-between items-center mb-6">
               <h3 className="font-bold text-lg text-foreground">Nova Ferida</h3>
-              <button onClick={() => setIsAdding(false)} className="text-xs text-muted-foreground hover:text-foreground underline">Cancelar</button>
+              <button onClick={() => { setIsAdding(false); setCreateError(null); }} className="text-xs text-muted-foreground hover:text-foreground underline">Cancelar</button>
             </div>
+            {createError && (
+              <div role="alert" className="mb-4 p-3 bg-destructive/10 border border-destructive/20 rounded-xl text-destructive text-sm">
+                {createError}
+              </div>
+            )}
             <form onSubmit={handleCreateWound} className="space-y-4">
               <div className="space-y-2">
                 <Label className="text-xs font-bold uppercase text-muted-foreground ml-1">Etiologia</Label>
